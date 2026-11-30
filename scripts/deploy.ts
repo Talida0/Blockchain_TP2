@@ -1,4 +1,5 @@
 import hre from "hardhat";
+import { writeFileSync } from "node:fs";
 
 async function main() {
   const { viem } = hre;
@@ -13,9 +14,9 @@ async function main() {
     deployer.account.address,
     token.address,
     registry.address,
-    "A_COMPLETER",
-    "A_COMPLETER",
-    "A_COMPLETER",
+    "DEMO-2026-11-30",
+    "38 rue Molière, 94200 Ivry-sur-Seine",
+    "AG-2026-11-30",
   ]);
 
   await token.write.setVotingContract([assembly.address]);
@@ -25,6 +26,19 @@ async function main() {
   console.log("WhitelistRegistry:", registry.address);
   console.log("TantiemeToken:", token.address);
   console.log("GeneralAssembly:", assembly.address);
+
+  writeFileSync(
+    "frontend/deployment.json",
+    JSON.stringify(
+      {
+        whitelistRegistry: registry.address,
+        tantiemeToken: token.address,
+        generalAssembly: assembly.address,
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 main().catch((error) => {
