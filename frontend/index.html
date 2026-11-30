@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AG Copropriété - Démo Blockchain</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div><p>MA GESTION IMMOBILIÈRE</p><h1>Assemblée Générale</h1></div>
+        <button id="connect">Connecter MetaMask</button>
+      </header>
+      <section class="grid">
+        <article><h2>Informations</h2><dl>
+          <dt>Immatriculation</dt><dd id="registration">-</dd>
+          <dt>Adresse</dt><dd id="address">-</dd>
+          <dt>Référence AG</dt><dd id="reference">-</dd>
+        </dl></article>
+        <article><h2>Mon portefeuille</h2><dl>
+          <dt>Compte</dt><dd id="account">Non connecté</dd>
+          <dt>Jetons disponibles</dt><dd id="balance">-</dd>
+        </dl></article>
+      </section>
+      <section><h2>Résolutions</h2><div id="resolution-list"></div></section>
+      <section><h2>Gestion du syndic</h2><div class="actions">
+        <input id="owner-address" placeholder="Adresse copropriétaire" />
+        <input id="owner-tantiemes" type="number" min="1" placeholder="Tantièmes" />
+        <button id="register">Inscrire</button>
+        <button id="distribute">Distribuer</button>
+      </div><div class="actions">
+        <input id="resolution-title" placeholder="Titre de la résolution" />
+        <input id="resolution-threshold" type="number" min="1" max="100" value="50" />
+        <button id="create">Créer</button>
+      </div></section>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@6/dist/ethers.umd.min.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
