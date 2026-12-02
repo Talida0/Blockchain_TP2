@@ -27,10 +27,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Lister le contenu de frontend
+        run: ls -la frontend
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload frontend
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: frontend
       - name: Deploy to GitHub Pages
