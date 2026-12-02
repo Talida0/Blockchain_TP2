@@ -7,27 +7,6 @@ import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "./TantiemeToken.sol";
 import "./WhitelistRegistry.sol";
 
-/**
- * @title GeneralAssembly
- * @author Blockchain TP2
- * @notice Gère les copropriétaires, les résolutions et les votes d'une
- * Assemblée Générale de copropriété.
- * @dev Le syndic inscrit les copropriétaires, distribue leurs jetons
- * représentant les tantièmes et crée les résolutions soumises au vote.
- * Les copropriétaires déposent leurs jetons pour voter. À la clôture,
- * le résultat est calculé selon le seuil d'approbation défini et les
- * jetons déposés sont restitués.
- *
- * Le seuil est calculé sur les votes « pour » et « contre » ; les
- * abstentions sont comptabilisées séparément et exclues de ce calcul.
- *
- * Ce contrat permet de :
- * - Gérer les rôles du syndic et des copropriétaires.
- * - Conserver les informations de la copropriété et de l'assemblée.
- * - Créer et consulter les résolutions.
- * - Enregistrer les votes pondérés par le montant de jetons déposé.
- * - Clôturer les résolutions et restituer les jetons aux votants.
- */
 contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
     bytes32 public constant SYNDIC_ROLE = keccak256("SYNDIC_ROLE");
     bytes32 public constant COPROPRIETAIRE_ROLE = keccak256("COPROPRIETAIRE_ROLE");
@@ -35,6 +14,13 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
     enum Choice { Pour, Contre, Abstention }
     enum ResolutionStatus { EnCours, Cloturee }
     enum ResolutionOutcome { EnAttente, Approuvee, Rejetee }
+
+    struct Assembly {
+        string assemblyReference;
+        uint64 date;
+        uint256 resolutionCount;
+        bool exists;
+    }
 
     struct Resolution {
         string title;
@@ -53,23 +39,39 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
     string public propertyAddress;
     string public generalAssemblyReference;
 
-    uint256 public resolutionCount;
-    mapping(uint256 => Resolution) private resolutions;
-    mapping(uint256 => mapping(address => Choice)) private votes;
-    mapping(uint256 => mapping(address => uint256)) private lockedTokens;
-    mapping(uint256 => address[]) private voters;
+    uint256 public assemblyCount;
+    mapping(uint256 => Assembly) private assemblies;
+    mapping(bytes32 => bool) private usedAssemblyReferences;
+    mapping(uint256 => mapping(uint256 => Resolution)) private resolutions;
+    mapping(uint256 => mapping(uint256 => mapping(address => Choice))) private votes;
+    mapping(uint256 => mapping(uint256 => mapping(address => uint256))) private lockedTokens;
+    mapping(uint256 => mapping(uint256 => address[])) private voters;
+    mapping(address => uint256) public totalLockedTokens;
     mapping(address => bool) private hasCoproprietaireRole;
 
-    event ResolutionCreated(uint256 indexed resolutionId, string title);
-    event VoteSubmitted(uint256 indexed resolutionId, address indexed voter, Choice choice, uint256 amount);
+    event AssemblyCreated(uint256 indexed assemblyId, string assemblyReference_, uint64 date);
+    event ResolutionCreated(uint256 indexed assemblyId, uint256 indexed resolutionId, string title);
+    event VoteSubmitted(
+        uint256 indexed assemblyId,
+        uint256 indexed resolutionId,
+        address indexed voter,
+        Choice choice,
+        uint256 amount
+    );
     event ResolutionClosed(
+        uint256 indexed assemblyId,
         uint256 indexed resolutionId,
         ResolutionOutcome outcome,
         uint256 pour,
         uint256 contre,
         uint256 abstention
     );
-    event TokensReturned(uint256 indexed resolutionId, address indexed voter, uint256 amount);
+    event TokensReturned(
+        uint256 indexed assemblyId,
+        uint256 indexed resolutionId,
+        address indexed voter,
+        uint256 amount
+    );
     event CoproprietaireRegistered(address indexed account, uint256 tantiemes);
 
     constructor(
@@ -78,10 +80,13 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         WhitelistRegistry registry_,
         string memory registrationNumber_,
         string memory propertyAddress_,
-        string memory generalAssemblyReference_
+        string memory generalAssemblyReference_,
+        uint64 initialAssemblyDate_
     ) Ownable(owner_) {
         require(address(token_) != address(0), "Token invalide");
         require(address(registry_) != address(0), "Registre invalide");
+        require(bytes(generalAssemblyReference_).length > 0, "Reference requise");
+        require(initialAssemblyDate_ > 0, "Date invalide");
 
         token = token_;
         registry = registry_;
@@ -93,6 +98,55 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         _grantRole(SYNDIC_ROLE, owner_);
         _setRoleAdmin(SYNDIC_ROLE, DEFAULT_ADMIN_ROLE);
         _setRoleAdmin(COPROPRIETAIRE_ROLE, SYNDIC_ROLE);
+
+        assemblies[0] = Assembly({
+            assemblyReference: generalAssemblyReference_,
+            date: initialAssemblyDate_,
+            resolutionCount: 0,
+            exists: true
+        });
+        usedAssemblyReferences[keccak256(bytes(generalAssemblyReference_))] = true;
+        assemblyCount = 1;
+        emit AssemblyCreated(0, generalAssemblyReference_, initialAssemblyDate_);
+    }
+
+    function createAssembly(string calldata reference_, uint64 date_)
+        external
+        onlyRole(SYNDIC_ROLE)
+        returns (uint256)
+    {
+        require(bytes(reference_).length > 0, "Reference requise");
+        require(date_ > 0, "Date invalide");
+        bytes32 referenceHash = keccak256(bytes(reference_));
+        require(!usedAssemblyReferences[referenceHash], "Reference deja utilisee");
+
+        uint256 assemblyId = assemblyCount++;
+        assemblies[assemblyId] = Assembly({
+            assemblyReference: reference_,
+            date: date_,
+            resolutionCount: 0,
+            exists: true
+        });
+        usedAssemblyReferences[referenceHash] = true;
+
+        emit AssemblyCreated(assemblyId, reference_, date_);
+        return assemblyId;
+    }
+
+    function getAssembly(uint256 assemblyId)
+        external
+        view
+        returns (string memory reference_, uint64 date_, uint256 resolutionsCount)
+    {
+        Assembly storage meeting = assemblies[assemblyId];
+        require(meeting.exists, "Assemblee invalide");
+        return (meeting.assemblyReference, meeting.date, meeting.resolutionCount);
+    }
+
+    function resolutionCount(uint256 assemblyId) external view returns (uint256) {
+        Assembly storage meeting = assemblies[assemblyId];
+        require(meeting.exists, "Assemblee invalide");
+        return meeting.resolutionCount;
     }
 
     function registerCoproprietaire(address account, uint256 tantiemes)
@@ -122,21 +176,24 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
     {
         require(registry.isWhitelisted(account), "Non inscrit");
         require(balanceOf(account) == 0, "Jetons encore detenus");
+        require(totalLockedTokens[account] == 0, "Jetons immobilises");
         registry.removeCoproprietaire(account);
         _revokeRole(COPROPRIETAIRE_ROLE, account);
         hasCoproprietaireRole[account] = false;
     }
 
-    function createResolution(string calldata title, uint256 approbationThreshold)
+    function createResolution(uint256 assemblyId, string calldata title, uint256 approbationThreshold)
         external
         onlyRole(SYNDIC_ROLE)
         returns (uint256)
     {
+        Assembly storage meeting = assemblies[assemblyId];
+        require(meeting.exists, "Assemblee invalide");
         require(bytes(title).length > 0, "Titre requis");
         require(approbationThreshold > 0 && approbationThreshold <= 100, "Seuil invalide");
 
-        uint256 resolutionId = resolutionCount++;
-        resolutions[resolutionId] = Resolution({
+        uint256 resolutionId = meeting.resolutionCount++;
+        resolutions[assemblyId][resolutionId] = Resolution({
             title: title,
             status: ResolutionStatus.EnCours,
             outcome: ResolutionOutcome.EnAttente,
@@ -146,42 +203,49 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
             approbationThreshold: approbationThreshold
         });
 
-        emit ResolutionCreated(resolutionId, title);
+        emit ResolutionCreated(assemblyId, resolutionId, title);
         return resolutionId;
     }
 
-    function vote(uint256 resolutionId, Choice choice, uint256 amount)
+    function vote(uint256 assemblyId, uint256 resolutionId, Choice choice, uint256 amount)
         external
         onlyRole(COPROPRIETAIRE_ROLE)
         nonReentrant
     {
-        Resolution storage resolution = resolutions[resolutionId];
+        Assembly storage meeting = assemblies[assemblyId];
+        require(meeting.exists, "Assemblee invalide");
+        require(resolutionId < meeting.resolutionCount, "Resolution invalide");
+        Resolution storage resolution = resolutions[assemblyId][resolutionId];
         require(resolution.status == ResolutionStatus.EnCours, "Resolution cloturee");
         require(registry.isWhitelisted(msg.sender), "Non whitelist");
         require(amount > 0, "Montant requis");
-        require(lockedTokens[resolutionId][msg.sender] == 0, "Vote deja soumis");
+        require(lockedTokens[assemblyId][resolutionId][msg.sender] == 0, "Vote deja soumis");
         require(token.balanceOf(msg.sender) >= amount, "Solde insuffisant");
 
         bool success = token.transferFrom(msg.sender, address(this), amount);
         require(success, "Depot echoue");
 
-        lockedTokens[resolutionId][msg.sender] = amount;
-        votes[resolutionId][msg.sender] = choice;
-        voters[resolutionId].push(msg.sender);
+        lockedTokens[assemblyId][resolutionId][msg.sender] = amount;
+        totalLockedTokens[msg.sender] += amount;
+        votes[assemblyId][resolutionId][msg.sender] = choice;
+        voters[assemblyId][resolutionId].push(msg.sender);
 
         if (choice == Choice.Pour) resolution.totalPour += amount;
         else if (choice == Choice.Contre) resolution.totalContre += amount;
         else resolution.totalAbstention += amount;
 
-        emit VoteSubmitted(resolutionId, msg.sender, choice, amount);
+        emit VoteSubmitted(assemblyId, resolutionId, msg.sender, choice, amount);
     }
 
-    function closeResolution(uint256 resolutionId)
+    function closeResolution(uint256 assemblyId, uint256 resolutionId)
         external
         onlyRole(SYNDIC_ROLE)
         nonReentrant
     {
-        Resolution storage resolution = resolutions[resolutionId];
+        Assembly storage meeting = assemblies[assemblyId];
+        require(meeting.exists, "Assemblee invalide");
+        require(resolutionId < meeting.resolutionCount, "Resolution invalide");
+        Resolution storage resolution = resolutions[assemblyId][resolutionId];
         require(resolution.status == ResolutionStatus.EnCours, "Resolution deja cloturee");
 
         uint256 expressed = resolution.totalPour + resolution.totalContre;
@@ -191,19 +255,21 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
             : ResolutionOutcome.Rejetee;
         resolution.status = ResolutionStatus.Cloturee;
 
-        address[] storage resolutionVoters = voters[resolutionId];
+        address[] storage resolutionVoters = voters[assemblyId][resolutionId];
         for (uint256 i = 0; i < resolutionVoters.length; i++) {
             address voter = resolutionVoters[i];
-            uint256 amount = lockedTokens[resolutionId][voter];
+            uint256 amount = lockedTokens[assemblyId][resolutionId][voter];
             if (amount > 0) {
-                lockedTokens[resolutionId][voter] = 0;
+                lockedTokens[assemblyId][resolutionId][voter] = 0;
+                totalLockedTokens[voter] -= amount;
                 bool success = token.transfer(voter, amount);
                 require(success, "Restitution echouee");
-                emit TokensReturned(resolutionId, voter, amount);
+                emit TokensReturned(assemblyId, resolutionId, voter, amount);
             }
         }
 
         emit ResolutionClosed(
+            assemblyId,
             resolutionId,
             resolution.outcome,
             resolution.totalPour,
@@ -216,7 +282,7 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         return token.balanceOf(account);
     }
 
-    function getResolution(uint256 resolutionId)
+    function getResolution(uint256 assemblyId, uint256 resolutionId)
         external
         view
         returns (
@@ -229,7 +295,10 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
             uint256 approbationThreshold
         )
     {
-        Resolution storage resolution = resolutions[resolutionId];
+        Assembly storage meeting = assemblies[assemblyId];
+        require(meeting.exists, "Assemblee invalide");
+        require(resolutionId < meeting.resolutionCount, "Resolution invalide");
+        Resolution storage resolution = resolutions[assemblyId][resolutionId];
         return (
             resolution.title,
             resolution.status,
@@ -241,12 +310,18 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         );
     }
 
-    function getVote(uint256 resolutionId, address account)
+    function getVote(uint256 assemblyId, uint256 resolutionId, address account)
         external
         view
         returns (Choice choice, uint256 amount)
     {
-        return (votes[resolutionId][account], lockedTokens[resolutionId][account]);
+        Assembly storage meeting = assemblies[assemblyId];
+        require(meeting.exists, "Assemblee invalide");
+        require(resolutionId < meeting.resolutionCount, "Resolution invalide");
+        return (
+            votes[assemblyId][resolutionId][account],
+            lockedTokens[assemblyId][resolutionId][account]
+        );
     }
 
     function hasCoproprietaire(address account) external view returns (bool) {

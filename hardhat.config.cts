@@ -20,6 +20,7 @@ const config: HardhatUserConfig = {
       ? {
           sepolia: {
             url: sepoliaRpcUrl,
+          chainId: 11155111,
             accounts: [sepoliaPrivateKey],
           },
         }

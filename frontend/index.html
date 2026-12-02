@@ -3,38 +3,241 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AG Copropriété - Démo Blockchain</title>
+    <meta
+      name="description"
+      content="Consultez les résolutions et participez aux votes de votre copropriété."
+    />
+    <title>Civis — Assemblée générale</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main>
-      <header>
-        <div><p>MA GESTION IMMOBILIÈRE</p><h1>Assemblée Générale</h1></div>
-        <button id="connect">Connecter MetaMask</button>
-      </header>
-      <section class="grid">
-        <article><h2>Informations</h2><dl>
-          <dt>Immatriculation</dt><dd id="registration">-</dd>
-          <dt>Adresse</dt><dd id="address">-</dd>
-          <dt>Référence AG</dt><dd id="reference">-</dd>
-        </dl></article>
-        <article><h2>Mon portefeuille</h2><dl>
-          <dt>Compte</dt><dd id="account">Non connecté</dd>
-          <dt>Jetons disponibles</dt><dd id="balance">-</dd>
-        </dl></article>
+    <header class="site-header">
+      <nav class="topbar" aria-label="Navigation principale">
+        <a class="brand" href="#top" aria-label="Civis, accueil">
+          <span class="brand-mark" aria-hidden="true">C</span>
+          <span class="brand-name">civis<span>Gestion de copropriété</span></span>
+        </a>
+        <div class="nav-links">
+          <a href="#property">Mon immeuble</a>
+          <a href="#resolutions">Résolutions</a>
+          <a href="#syndic">Espace syndic</a>
+        </div>
+        <button id="connect" class="button button-connect" type="button">
+          <span class="wallet-icon" aria-hidden="true"></span>
+          Connecter MetaMask
+        </button>
+      </nav>
+    </header>
+
+    <main id="top" class="page-shell">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-line"></span>Votre copropriété, en confiance</p>
+          <h1 id="hero-title">Les décisions<br />se prennent <em>ensemble.</em></h1>
+          <p class="hero-description">
+            Retrouvez les informations de votre immeuble, consultez les résolutions et participez
+            aux votes de l’assemblée générale.
+          </p>
+          <a class="button button-light" href="#resolutions">
+            Voir les résolutions <span aria-hidden="true">↓</span>
+          </a>
+        </div>
+
+        <aside class="wallet-card" aria-label="Mon portefeuille">
+          <div class="wallet-card-top">
+            <span class="wallet-card-label">MON PORTEFEUILLE</span>
+            <span class="network-badge"><span class="network-dot"></span>Réseau de démonstration</span>
+          </div>
+          <div class="wallet-card-account">
+            <span class="wallet-avatar" aria-hidden="true">W</span>
+            <div class="wallet-account-text">
+              <span>Compte connecté</span>
+              <strong id="account">Non connecté</strong>
+            </div>
+          </div>
+          <div class="wallet-card-balance">
+            <span>Mes tantièmes</span>
+            <strong><span id="balance">—</span><small>TANT</small></strong>
+          </div>
+          <p class="wallet-card-note">Vos jetons représentent votre poids de vote.</p>
+        </aside>
+        <div class="hero-orb hero-orb-one" aria-hidden="true"></div>
+        <div class="hero-orb hero-orb-two" aria-hidden="true"></div>
       </section>
-      <section><h2>Résolutions</h2><div id="resolution-list"></div></section>
-      <section><h2>Gestion du syndic</h2><div class="actions">
-        <input id="owner-address" placeholder="Adresse copropriétaire" />
-        <input id="owner-tantiemes" type="number" min="1" placeholder="Tantièmes" />
-        <button id="register">Inscrire</button>
-        <button id="distribute">Distribuer</button>
-      </div><div class="actions">
-        <input id="resolution-title" placeholder="Titre de la résolution" />
-        <input id="resolution-threshold" type="number" min="1" max="100" value="50" />
-        <button id="create">Créer</button>
-      </div></section>
+
+      <section id="property" class="property-section" aria-labelledby="property-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow eyebrow-dark">ESPACE COPROPRIÉTAIRE</p>
+            <h2 id="property-title">Votre immeuble</h2>
+          </div>
+          <span class="section-caption">Informations de l’assemblée</span>
+        </div>
+        <div class="property-grid">
+          <article class="property-card property-card-address">
+            <span class="property-icon" aria-hidden="true">01</span>
+            <div>
+              <span class="card-label">ADRESSE DE LA COPROPRIÉTÉ</span>
+              <strong id="address">À connecter</strong>
+            </div>
+          </article>
+          <article class="property-card">
+            <span class="property-icon" aria-hidden="true">02</span>
+            <div>
+              <span class="card-label">NUMÉRO D’IMMATRICULATION</span>
+              <strong id="registration">—</strong>
+            </div>
+          </article>
+          <article class="property-card">
+            <span class="property-icon" aria-hidden="true">03</span>
+            <div>
+              <span class="card-label">RÉFÉRENCE DE L’ASSEMBLÉE</span>
+              <strong id="reference">—</strong>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="resolutions" class="resolutions-section" aria-labelledby="resolutions-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow eyebrow-dark">PARTICIPATION</p>
+            <h2 id="resolutions-title">Résolutions</h2>
+          </div>
+          <p class="section-caption">Choisissez une assemblée pour consulter ses résolutions.</p>
+        </div>
+        <div class="assembly-history-wrap">
+          <div class="history-heading">
+            <h3>Historique des assemblées</h3>
+            <span id="assembly-history-count">Connectez votre portefeuille</span>
+          </div>
+          <div id="assembly-history" class="assembly-history" aria-live="polite">
+            <div class="empty-state">
+              <span class="empty-state-icon" aria-hidden="true">AG</span>
+              <strong>Connectez votre portefeuille</strong>
+              <p>L’historique de la copropriété apparaîtra ici.</p>
+            </div>
+          </div>
+        </div>
+        <div id="resolution-list" class="resolution-list" aria-live="polite">
+          <div class="empty-state">
+            <span class="empty-state-icon" aria-hidden="true">AG</span>
+            <strong>Connectez votre portefeuille</strong>
+            <p>Les résolutions de l’assemblée apparaîtront ici.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="syndic" class="syndic-section" aria-labelledby="syndic-title">
+        <div class="syndic-intro">
+          <p class="eyebrow">ESPACE ADMINISTRATION</p>
+          <h2 id="syndic-title">Outils du syndic</h2>
+          <p>Gérez les inscriptions et préparez les votes de l’assemblée.</p>
+          <span class="syndic-note">Les actions sont réservées au compte syndic.</span>
+        </div>
+
+        <div class="syndic-tools">
+          <div class="tool-card">
+            <div class="tool-heading">
+              <span class="tool-number">01</span>
+              <div>
+                <h3>Inscrire un copropriétaire</h3>
+                <p>Ajoutez son adresse et ses tantièmes.</p>
+              </div>
+            </div>
+            <div class="form-grid">
+              <label class="field field-wide">
+                <span>Adresse du portefeuille</span>
+                <input id="owner-address" type="text" placeholder="0x…" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Nombre de tantièmes</span>
+                <input id="owner-tantiemes" type="number" min="1" placeholder="Ex. 250" />
+              </label>
+            </div>
+            <div class="button-row">
+              <button id="register" class="button button-secondary" type="button">Inscrire</button>
+              <button id="distribute" class="button button-outline" type="button">
+                Distribuer les jetons
+              </button>
+            </div>
+          </div>
+
+          <div class="tool-card">
+            <div class="tool-heading">
+              <span class="tool-number">02</span>
+              <div>
+                <h3>Créer une assemblée générale</h3>
+                <p>La référence intègre automatiquement la date choisie.</p>
+              </div>
+            </div>
+            <div class="form-grid">
+              <label class="field">
+                <span>Référence générée</span>
+                <input
+                  id="assembly-reference"
+                  type="text"
+                  placeholder="Choisissez d’abord une date"
+                  readonly
+                />
+              </label>
+              <label class="field">
+                <span>Date de l’assemblée</span>
+                <input id="assembly-date" type="date" />
+              </label>
+            </div>
+            <div class="button-row">
+              <button id="create-assembly" class="button button-secondary" type="button">
+                Créer l’assemblée
+              </button>
+            </div>
+          </div>
+
+          <div class="tool-card">
+            <div class="tool-heading">
+              <span class="tool-number">03</span>
+              <div>
+                <h3>Créer une résolution</h3>
+                <p>Définissez son intitulé et le seuil d’approbation.</p>
+              </div>
+            </div>
+            <div class="form-grid">
+              <label class="field field-wide">
+                <span>Intitulé de la résolution</span>
+                <input id="resolution-title" type="text" placeholder="Ex. Rénovation de la façade" />
+              </label>
+              <label class="field">
+                <span>Seuil d’approbation</span>
+                <div class="input-suffix">
+                  <input id="resolution-threshold" type="number" min="1" max="100" value="50" />
+                  <span>%</span>
+                </div>
+              </label>
+            </div>
+            <div class="button-row">
+              <button id="create" class="button button-secondary" type="button">
+                Créer la résolution
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="site-footer">
+        <a class="brand brand-footer" href="#top">
+          <span class="brand-mark" aria-hidden="true">C</span>
+          <span class="brand-name">civis<span>Assemblée générale sur blockchain</span></span>
+        </a>
+        <p>Une gestion plus claire, des décisions plus transparentes.</p>
+      </footer>
     </main>
+
     <script src="https://cdn.jsdelivr.net/npm/ethers@6/dist/ethers.umd.min.js"></script>
     <script src="app.js"></script>
   </body>
