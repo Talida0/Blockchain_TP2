@@ -2,6 +2,7 @@ let assemblyAddress = "";
 let deploymentConfig = null;
 let selectedAssemblyId = "";
 let assemblyRecords = [];
+let connectionPromise = null;
 const supportedNetworks = {
   31337: {
     chainId: "0x7a69",
@@ -30,7 +31,15 @@ const assemblyAbi = [
 ];
 let signer, assembly, token;
 
-async function connect() {
+function connect() {
+  if (connectionPromise) return connectionPromise;
+  connectionPromise = connectWallet().finally(() => {
+    connectionPromise = null;
+  });
+  return connectionPromise;
+}
+
+async function connectWallet() {
   if (!window.ethereum) throw new Error("Installez MetaMask");
   if (!deploymentConfig) {
     const response = await fetch(`deployment.json?cache=${Date.now()}`);
@@ -46,6 +55,12 @@ async function connect() {
   const targetNetwork = supportedNetworks[targetChainId];
   if (!targetNetwork) {
     throw new Error(`Réseau non pris en charge : Chain ID ${targetChainId}`);
+  }
+  const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  if (!isLocalHost && targetChainId === 31337) {
+    throw new Error(
+      "Le site public est encore configuré pour Hardhat Local. Déployez les contrats sur Sepolia avant de connecter MetaMask."
+    );
   }
 
   const chainId = await window.ethereum.request({ method: "eth_chainId" });
@@ -86,6 +101,18 @@ async function connect() {
   document.querySelector("#balance").textContent = (await token.balanceOf(account)).toString();
   await loadProperty();
   await loadAssemblies();
+}
+
+function connectionErrorMessage(error) {
+  const detail = error?.shortMessage || error?.message || String(error);
+  const code = error?.code ?? error?.error?.code ?? error?.info?.error?.code;
+  if (code === -32002 || /already pending|-32002/i.test(detail)) {
+    return "Une demande MetaMask est déjà en attente. Ouvrez MetaMask et acceptez ou annulez cette demande avant de réessayer.";
+  }
+  if (code === 4001 || /user rejected|user denied/i.test(detail)) {
+    return "La demande de connexion a été refusée dans MetaMask.";
+  }
+  return detail;
 }
 
 async function loadProperty() {
@@ -329,7 +356,17 @@ function createEmptyState(titleText, descriptionText) {
   return emptyState;
 }
 
-document.querySelector("#connect").addEventListener("click", () => connect().catch(alert));
+const connectButton = document.querySelector("#connect");
+connectButton.addEventListener("click", async () => {
+  connectButton.disabled = true;
+  try {
+    await connect();
+  } catch (error) {
+    alert(connectionErrorMessage(error));
+  } finally {
+    connectButton.disabled = false;
+  }
+});
 document.querySelector("#assembly-history").addEventListener("click", async (event) => {
   const card = event.target.closest("[data-assembly-id]");
   if (!card) return;
