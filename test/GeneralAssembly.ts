@@ -26,7 +26,7 @@ describe("GeneralAssembly", function () {
     await token.write.setVotingContract([assembly.address]);
     await registry.write.transferOwnership([assembly.address]);
     await token.write.transferOwnership([assembly.address]);
-    return { registry, token, assembly, owner1, owner2 };
+    return { registry, token, assembly, syndic, owner1, owner2 };
   }
 
   it("distributes tokens, records votes and restores the balances", async function () {
@@ -61,6 +61,95 @@ describe("GeneralAssembly", function () {
   it("blocks minting for a non-whitelisted address", async function () {
     const { token, owner1 } = await deployFixture();
     await assert.rejects(token.write.mint([owner1.account.address, 100n]));
+  });
+
+  it("blocks token transfers to non-whitelisted addresses", async function () {
+    const { token, assembly, owner1, owner2 } = await deployFixture();
+    await assembly.write.registerCoproprietaire([owner1.account.address, 100n]);
+    await assembly.write.distributeInitialTokens([owner1.account.address]);
+
+    await assert.rejects(
+      token.write.transfer([owner2.account.address, 100n], {
+        account: owner1.account,
+      }),
+    );
+  });
+
+  it("only accepts voting deposits through the vote function", async function () {
+    const { token, assembly, owner1 } = await deployFixture();
+    await assembly.write.registerCoproprietaire([owner1.account.address, 100n]);
+    await assembly.write.distributeInitialTokens([owner1.account.address]);
+
+    await assert.rejects(
+      token.write.transfer([assembly.address, 100n], {
+        account: owner1.account,
+      }),
+    );
+    assert.equal(await token.read.balanceOf([owner1.account.address]), 100n);
+    assert.equal(await token.read.balanceOf([assembly.address]), 0n);
+  });
+
+  it("keeps coproprietaire roles tied to whitelist management", async function () {
+    const { assembly, registry, owner1, owner2 } = await deployFixture();
+    const coproprietaireRole = await assembly.read.COPROPRIETAIRE_ROLE();
+
+    await assert.rejects(
+      assembly.write.grantRole([coproprietaireRole, owner1.account.address]),
+    );
+    await assembly.write.registerCoproprietaire([owner1.account.address, 100n]);
+    assert.equal(
+      await assembly.read.hasCoproprietaire([owner1.account.address]),
+      true,
+    );
+    await assert.rejects(
+      assembly.write.revokeRole([coproprietaireRole, owner1.account.address]),
+    );
+    await assert.rejects(
+      assembly.write.renounceRole(
+        [coproprietaireRole, owner1.account.address],
+        { account: owner1.account },
+      ),
+    );
+
+    await assembly.write.removeCoproprietaire([owner1.account.address]);
+    assert.equal(
+      await assembly.read.hasCoproprietaire([owner1.account.address]),
+      false,
+    );
+    assert.equal(
+      await registry.read.isWhitelisted([owner2.account.address]),
+      false,
+    );
+  });
+
+  it("transfers ownership together with syndic administration", async function () {
+    const { assembly, syndic, owner1 } = await deployFixture();
+    const adminRole = await assembly.read.DEFAULT_ADMIN_ROLE();
+    const syndicRole = await assembly.read.SYNDIC_ROLE();
+
+    await assembly.write.transferOwnership([owner1.account.address], {
+      account: syndic.account,
+    });
+
+    assert.equal(
+      (await assembly.read.owner()).toLowerCase(),
+      owner1.account.address.toLowerCase(),
+    );
+    assert.equal(await assembly.read.hasRole([adminRole, owner1.account.address]), true);
+    assert.equal(await assembly.read.hasRole([syndicRole, owner1.account.address]), true);
+    assert.equal(await assembly.read.hasRole([adminRole, syndic.account.address]), false);
+    assert.equal(await assembly.read.hasRole([syndicRole, syndic.account.address]), false);
+
+    await assert.rejects(
+      assembly.write.createAssembly(
+        ["AG-2027-01-15-01", BigInt(Date.UTC(2027, 0, 15) / 1000)],
+        { account: syndic.account },
+      ),
+    );
+    await assembly.write.createAssembly(
+      ["AG-2027-01-15-01", BigInt(Date.UTC(2027, 0, 15) / 1000)],
+      { account: owner1.account },
+    );
   });
 
   it("keeps assemblies and their resolutions separate", async function () {

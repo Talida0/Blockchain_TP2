@@ -47,7 +47,6 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
     mapping(uint256 => mapping(uint256 => mapping(address => uint256))) private lockedTokens;
     mapping(uint256 => mapping(uint256 => address[])) private voters;
     mapping(address => uint256) public totalLockedTokens;
-    mapping(address => bool) private hasCoproprietaireRole;
 
     event AssemblyCreated(uint256 indexed assemblyId, string assemblyReference_, uint64 date);
     event ResolutionCreated(uint256 indexed assemblyId, uint256 indexed resolutionId, string title);
@@ -110,6 +109,40 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         emit AssemblyCreated(0, generalAssemblyReference_, initialAssemblyDate_);
     }
 
+    function transferOwnership(address newOwner) public override onlyOwner {
+        require(newOwner != address(0), "Nouveau syndic invalide");
+        address previousOwner = owner();
+        require(newOwner != previousOwner, "Deja proprietaire");
+
+        _grantRole(DEFAULT_ADMIN_ROLE, newOwner);
+        _grantRole(SYNDIC_ROLE, newOwner);
+        _revokeRole(SYNDIC_ROLE, previousOwner);
+        _revokeRole(DEFAULT_ADMIN_ROLE, previousOwner);
+        _transferOwnership(newOwner);
+    }
+
+    function renounceOwnership() public override onlyOwner {
+        address previousOwner = owner();
+        _revokeRole(SYNDIC_ROLE, previousOwner);
+        _revokeRole(DEFAULT_ADMIN_ROLE, previousOwner);
+        _transferOwnership(address(0));
+    }
+
+    function grantRole(bytes32 role, address account) public override {
+        require(role != COPROPRIETAIRE_ROLE, "Utilisez registerCoproprietaire");
+        super.grantRole(role, account);
+    }
+
+    function revokeRole(bytes32 role, address account) public override {
+        require(role != COPROPRIETAIRE_ROLE, "Utilisez removeCoproprietaire");
+        super.revokeRole(role, account);
+    }
+
+    function renounceRole(bytes32 role, address callerConfirmation) public override {
+        require(role != COPROPRIETAIRE_ROLE, "Utilisez removeCoproprietaire");
+        super.renounceRole(role, callerConfirmation);
+    }
+
     function createAssembly(string calldata reference_, uint64 date_)
         external
         onlyRole(SYNDIC_ROLE)
@@ -156,7 +189,6 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         require(!registry.isWhitelisted(account), "Deja inscrit");
         registry.addCoproprietaire(account, tantiemes);
         _grantRole(COPROPRIETAIRE_ROLE, account);
-        hasCoproprietaireRole[account] = true;
         emit CoproprietaireRegistered(account, tantiemes);
     }
 
@@ -179,7 +211,6 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         require(totalLockedTokens[account] == 0, "Jetons immobilises");
         registry.removeCoproprietaire(account);
         _revokeRole(COPROPRIETAIRE_ROLE, account);
-        hasCoproprietaireRole[account] = false;
     }
 
     function createResolution(uint256 assemblyId, string calldata title, uint256 approbationThreshold)
@@ -325,7 +356,7 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
     }
 
     function hasCoproprietaire(address account) external view returns (bool) {
-        return hasCoproprietaireRole[account];
+        return hasRole(COPROPRIETAIRE_ROLE, account);
     }
 
     function getPropertyInformation()

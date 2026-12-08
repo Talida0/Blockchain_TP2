@@ -52,6 +52,9 @@ contract TantiemeToken is ERC20, Ownable {
     }
 
     function _update(address from, address to, uint256 amount) internal override {
+        if (to == votingContract && from != address(0)) {
+            require(msg.sender == votingContract, "Depot via vote requis");
+        }
         if (from != address(0)) {
             require(
                 registry.isWhitelisted(from) || from == votingContract,
