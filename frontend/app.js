@@ -18,6 +18,8 @@ const supportedNetworks = {
 const assemblyAbi = [
   "function getPropertyInformation() view returns (string,string,string)",
   "function owner() view returns (address)",
+  "function SYNDIC_ROLE() view returns (bytes32)",
+  "function hasRole(bytes32,address) view returns (bool)",
   "function transferOwnership(address)",
   "function assemblyCount() view returns (uint256)",
   "function getAssembly(uint256) view returns (string,uint64,uint256)",
@@ -123,6 +125,14 @@ async function loadProperty() {
   document.querySelector("#address").textContent = info[1];
   const ownerAddress = await assembly.owner();
   document.querySelector("#current-owner").textContent = ownerAddress;
+
+  const syndicRole = await assembly.SYNDIC_ROLE();
+  const account = await signer.getAddress();
+  const hasSyndicAccess = await assembly.hasRole(syndicRole, account);
+  document.querySelector("#syndic-tools").hidden = !hasSyndicAccess;
+  document.querySelector("#syndic-note").textContent = hasSyndicAccess
+    ? "Votre compte dispose des droits du syndic."
+    : "Accès réservé au syndic actuellement désigné.";
 }
 
 function formatAssemblyDate(timestamp) {
@@ -492,8 +502,13 @@ document.querySelector("#transfer-ownership").addEventListener("click", async ()
     await (await assembly.transferOwnership(newOwner)).wait();
     document.querySelector("#new-owner-address").value = "";
     await loadProperty();
-    alert("Propriété transférée au nouveau syndic.");
+    alert("Propriété transférée. Votre compte n’a plus les droits du syndic.");
   } catch (error) {
     alert(connectionErrorMessage(error));
   }
 });
+
+if (window.ethereum?.on) {
+  window.ethereum.on("accountsChanged", () => window.location.reload());
+  window.ethereum.on("chainChanged", () => window.location.reload());
+}

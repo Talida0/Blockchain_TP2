@@ -806,6 +806,10 @@ input:focus-visible {
   gap: 12px;
 }
 
+.syndic-tools[hidden] {
+  display: none;
+}
+
 .tool-card {
   padding: 19px 20px;
   border: 1px solid #e6eae4;
