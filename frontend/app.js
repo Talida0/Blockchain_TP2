@@ -18,8 +18,11 @@ const supportedNetworks = {
 const assemblyAbi = [
   "function getPropertyInformation() view returns (string,string,string)",
   "function owner() view returns (address)",
+  "function DEFAULT_ADMIN_ROLE() view returns (bytes32)",
   "function SYNDIC_ROLE() view returns (bytes32)",
   "function hasRole(bytes32,address) view returns (bool)",
+  "function grantRole(bytes32,address)",
+  "function revokeRole(bytes32,address)",
   "function transferOwnership(address)",
   "function assemblyCount() view returns (uint256)",
   "function getAssembly(uint256) view returns (string,uint64,uint256)",
@@ -126,13 +129,33 @@ async function loadProperty() {
   const ownerAddress = await assembly.owner();
   document.querySelector("#current-owner").textContent = ownerAddress;
 
-  const syndicRole = await assembly.SYNDIC_ROLE();
   const account = await signer.getAddress();
-  const hasSyndicAccess = await assembly.hasRole(syndicRole, account);
+  const [adminRole, syndicRole] = await Promise.all([
+    assembly.DEFAULT_ADMIN_ROLE(),
+    assembly.SYNDIC_ROLE(),
+  ]);
+  const [
+    hasAdminAccess,
+    hasSyndicAccess,
+    ownerHasAdminRole,
+    ownerHasSyndicRole,
+  ] = await Promise.all([
+    assembly.hasRole(adminRole, account),
+    assembly.hasRole(syndicRole, account),
+    assembly.hasRole(adminRole, ownerAddress),
+    assembly.hasRole(syndicRole, ownerAddress),
+  ]);
+  const accountIsOwner = account.toLowerCase() === ownerAddress.toLowerCase();
   document.querySelector("#syndic-tools").hidden = !hasSyndicAccess;
   document.querySelector("#syndic-note").textContent = hasSyndicAccess
     ? "Votre compte dispose des droits du syndic."
-    : "Accès réservé au syndic actuellement désigné.";
+    : accountIsOwner
+      ? "Le propriétaire actuel n’a pas les rôles du syndic sur ce déploiement."
+      : "Accès réservé au syndic actuellement désigné.";
+  document.querySelector("#role-repair").hidden =
+    !hasAdminAccess ||
+    accountIsOwner ||
+    (ownerHasAdminRole && ownerHasSyndicRole);
 }
 
 function formatAssemblyDate(timestamp) {
@@ -505,6 +528,47 @@ document.querySelector("#transfer-ownership").addEventListener("click", async ()
     alert("Propriété transférée. Votre compte n’a plus les droits du syndic.");
   } catch (error) {
     alert(connectionErrorMessage(error));
+  }
+});
+
+document.querySelector("#repair-syndic-roles").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await connect();
+    const account = await signer.getAddress();
+    const ownerAddress = await assembly.owner();
+    if (account.toLowerCase() === ownerAddress.toLowerCase()) {
+      throw new Error("Connectez l’ancien compte administrateur pour effectuer la synchronisation.");
+    }
+
+    const [adminRole, syndicRole] = await Promise.all([
+      assembly.DEFAULT_ADMIN_ROLE(),
+      assembly.SYNDIC_ROLE(),
+    ]);
+    if (!(await assembly.hasRole(adminRole, account))) {
+      throw new Error("Ce compte n’a plus le rôle administrateur nécessaire.");
+    }
+
+    if (!(await assembly.hasRole(adminRole, ownerAddress))) {
+      await (await assembly.grantRole(adminRole, ownerAddress)).wait();
+    }
+    if (!(await assembly.hasRole(syndicRole, ownerAddress))) {
+      await (await assembly.grantRole(syndicRole, ownerAddress)).wait();
+    }
+    if (await assembly.hasRole(syndicRole, account)) {
+      await (await assembly.revokeRole(syndicRole, account)).wait();
+    }
+    if (await assembly.hasRole(adminRole, account)) {
+      await (await assembly.revokeRole(adminRole, account)).wait();
+    }
+
+    await loadProperty();
+    alert("Droits synchronisés : le propriétaire actuel est maintenant le seul syndic.");
+  } catch (error) {
+    alert(connectionErrorMessage(error));
+  } finally {
+    button.disabled = false;
   }
 });
 

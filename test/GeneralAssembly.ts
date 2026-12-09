@@ -146,6 +146,40 @@ describe("GeneralAssembly", function () {
         { account: syndic.account },
       ),
     );
+    await assert.rejects(
+      assembly.write.registerCoproprietaire(
+        [syndic.account.address, 100n],
+        { account: syndic.account },
+      ),
+    );
+    await assert.rejects(
+      assembly.write.distributeInitialTokens(
+        [syndic.account.address],
+        { account: syndic.account },
+      ),
+    );
+    await assert.rejects(
+      assembly.write.createResolution(
+        [0n, "Ancienne administration", 50n],
+        { account: syndic.account },
+      ),
+    );
+    await assembly.write.createResolution(
+      [0n, "Résolution du nouveau syndic", 50n],
+      { account: owner1.account },
+    );
+    await assert.rejects(
+      assembly.write.closeResolution(
+        [0n, 0n],
+        { account: syndic.account },
+      ),
+    );
+    await assert.rejects(
+      assembly.write.transferOwnership(
+        [syndic.account.address],
+        { account: syndic.account },
+      ),
+    );
     await assembly.write.createAssembly(
       ["AG-2027-01-15-01", BigInt(Date.UTC(2027, 0, 15) / 1000)],
       { account: owner1.account },

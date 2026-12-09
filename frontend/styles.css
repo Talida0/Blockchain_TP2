@@ -810,6 +810,26 @@ input:focus-visible {
   display: none;
 }
 
+.role-repair {
+  grid-column: 2;
+  padding: 18px 20px;
+  border: 1px solid #e6d9c4;
+  border-radius: 11px;
+  background: #fffaf1;
+  color: #725b3f;
+  font-size: 11px;
+}
+
+.role-repair[hidden] {
+  display: none;
+}
+
+.role-repair p {
+  margin: 7px 0 13px;
+  color: #857763;
+  line-height: 1.6;
+}
+
 .tool-card {
   padding: 19px 20px;
   border: 1px solid #e6eae4;
@@ -980,6 +1000,10 @@ input:focus-visible {
   .syndic-section {
     grid-template-columns: 1fr;
     gap: 22px;
+  }
+
+  .role-repair {
+    grid-column: 1;
   }
 
   .syndic-intro > p:not(.eyebrow) {
