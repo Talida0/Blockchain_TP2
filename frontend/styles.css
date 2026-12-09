@@ -782,6 +782,25 @@ input:focus-visible {
   font-weight: 600;
 }
 
+.owner-address {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid #dce5dc;
+  color: #718078;
+  font-size: 9px;
+}
+
+.owner-address strong {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-family: monospace;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .syndic-tools {
   display: grid;
   gap: 12px;

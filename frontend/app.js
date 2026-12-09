@@ -17,6 +17,8 @@ const supportedNetworks = {
 };
 const assemblyAbi = [
   "function getPropertyInformation() view returns (string,string,string)",
+  "function owner() view returns (address)",
+  "function transferOwnership(address)",
   "function assemblyCount() view returns (uint256)",
   "function getAssembly(uint256) view returns (string,uint64,uint256)",
   "function resolutionCount(uint256) view returns (uint256)",
@@ -119,6 +121,8 @@ async function loadProperty() {
   const info = await assembly.getPropertyInformation();
   document.querySelector("#registration").textContent = info[0];
   document.querySelector("#address").textContent = info[1];
+  const ownerAddress = await assembly.owner();
+  document.querySelector("#current-owner").textContent = ownerAddress;
 }
 
 function formatAssemblyDate(timestamp) {
@@ -469,5 +473,27 @@ document.querySelector("#create").addEventListener("click", async () => {
     await loadResolutions();
   } catch (error) {
     alert(error.shortMessage || error.message);
+  }
+});
+
+document.querySelector("#transfer-ownership").addEventListener("click", async () => {
+  try {
+    await connect();
+    const newOwner = document.querySelector("#new-owner-address").value.trim();
+    if (!ethers.isAddress(newOwner)) {
+      throw new Error("Saisissez une adresse Ethereum valide.");
+    }
+
+    const previousOwner = await assembly.owner();
+    if (newOwner.toLowerCase() === previousOwner.toLowerCase()) {
+      throw new Error("Cette adresse est déjà propriétaire du contrat.");
+    }
+
+    await (await assembly.transferOwnership(newOwner)).wait();
+    document.querySelector("#new-owner-address").value = "";
+    await loadProperty();
+    alert("Propriété transférée au nouveau syndic.");
+  } catch (error) {
+    alert(connectionErrorMessage(error));
   }
 });

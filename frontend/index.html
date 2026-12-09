@@ -140,6 +140,10 @@
           <h2 id="syndic-title">Outils du syndic</h2>
           <p>Gérez les inscriptions et préparez les votes de l’assemblée.</p>
           <span class="syndic-note">Les actions sont réservées au compte syndic.</span>
+          <p class="owner-address">
+            <span>Propriétaire actuel</span>
+            <strong id="current-owner">Non connecté</strong>
+          </p>
         </div>
 
         <div class="syndic-tools">
@@ -223,6 +227,32 @@
             <div class="button-row">
               <button id="create" class="button button-secondary" type="button">
                 Créer la résolution
+              </button>
+            </div>
+          </div>
+
+          <div class="tool-card">
+            <div class="tool-heading">
+              <span class="tool-number">04</span>
+              <div>
+                <h3>Transférer la propriété</h3>
+                <p>Passage de relais vers le nouveau syndic administrateur.</p>
+              </div>
+            </div>
+            <div class="form-grid">
+              <label class="field field-wide">
+                <span>Adresse du nouveau syndic</span>
+                <input
+                  id="new-owner-address"
+                  type="text"
+                  placeholder="0x…"
+                  autocomplete="off"
+                />
+              </label>
+            </div>
+            <div class="button-row">
+              <button id="transfer-ownership" class="button button-outline" type="button">
+                Transférer la propriété
               </button>
             </div>
           </div>
