@@ -28,10 +28,12 @@ const assemblyAbi = [
   "function getAssembly(uint256) view returns (string,uint64,uint256)",
   "function resolutionCount(uint256) view returns (uint256)",
   "function getResolution(uint256,uint256) view returns (string,uint8,uint8,uint256,uint256,uint256,uint256)",
+  "function getVote(uint256,uint256,address) view returns (uint8,uint256)",
   "function closeResolution(uint256,uint256)",
   "function createAssembly(string,uint64) returns (uint256)",
   "function createResolution(uint256,string,uint256) returns (uint256)",
   "function registerCoproprietaire(address,uint256)",
+  "function hasCoproprietaire(address) view returns (bool)",
   "function distributeInitialTokens(address)",
   "function vote(uint256,uint256,uint8,uint256)",
   "function token() view returns (address)"
@@ -290,6 +292,15 @@ async function loadResolutions() {
     return;
   }
 
+  const account = await signer.getAddress();
+  const [hasCoproprietaireRole, availableBalance, syndicRole] = await Promise.all([
+    assembly.hasCoproprietaire(account),
+    token.balanceOf(account),
+    assembly.SYNDIC_ROLE(),
+  ]);
+  const canVote = hasCoproprietaireRole && availableBalance > 0n;
+  const canClose = await assembly.hasRole(syndicRole, account);
+
   for (let id = 0; id < count; id++) {
     const resolution = await assembly.getResolution(selectedAssemblyId, id);
     const statusIndex = Number(resolution[1]);
@@ -344,26 +355,39 @@ async function loadResolutions() {
 
     element.append(header, outcome, votes, threshold);
 
-    if (isOpen) {
+    if (isOpen && (canVote || canClose)) {
       const choices = document.createElement("div");
       choices.className = "choices";
-      for (const [choice, label] of [[0, "Pour"], [1, "Contre"], [2, "Abstention"]]) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "choice-button";
-        button.dataset.choice = choice.toString();
-        button.dataset.id = id.toString();
-        button.textContent = label;
-        choices.appendChild(button);
+
+      if (canVote) {
+        const [, votedAmount] = await assembly.getVote(
+          selectedAssemblyId,
+          id,
+          account,
+        );
+        if (votedAmount === 0n) {
+          for (const [choice, label] of [[0, "Pour"], [1, "Contre"], [2, "Abstention"]]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "choice-button";
+            button.dataset.choice = choice.toString();
+            button.dataset.id = id.toString();
+            button.textContent = label;
+            choices.appendChild(button);
+          }
+        }
       }
 
-      const closeButton = document.createElement("button");
-      closeButton.type = "button";
-      closeButton.className = "choice-button choice-button-close";
-      closeButton.dataset.close = id.toString();
-      closeButton.textContent = "Clôturer";
-      choices.appendChild(closeButton);
-      element.appendChild(choices);
+      if (canClose) {
+        const closeButton = document.createElement("button");
+        closeButton.type = "button";
+        closeButton.className = "choice-button choice-button-close";
+        closeButton.dataset.close = id.toString();
+        closeButton.textContent = "Clôturer";
+        choices.appendChild(closeButton);
+      }
+
+      if (choices.childElementCount > 0) element.appendChild(choices);
     } else {
       const closedNote = document.createElement("p");
       closedNote.className = "resolution-closed-note";
