@@ -151,8 +151,8 @@
             <div class="tool-heading">
               <span class="tool-number">01</span>
               <div>
-                <h3>Inscrire un copropriétaire</h3>
-                <p>Ajoutez son adresse et ses tantièmes.</p>
+                <h3>Gérer un copropriétaire</h3>
+                <p>Inscrivez-le avec ses tantièmes, distribuez ses jetons ou retirez-le.</p>
               </div>
             </div>
             <div class="form-grid">
@@ -170,6 +170,7 @@
               <button id="distribute" class="button button-outline" type="button">
                 Distribuer les jetons
               </button>
+              <button id="remove" class="button button-outline" type="button">Retirer</button>
             </div>
           </div>
 
@@ -219,7 +220,7 @@
               <label class="field">
                 <span>Seuil d’approbation</span>
                 <div class="input-suffix">
-                  <input id="resolution-threshold" type="number" min="1" max="100" value="50" />
+                  <input id="resolution-threshold" type="number" min="50" max="100" value="50" />
                   <span>%</span>
                 </div>
               </label>
@@ -279,6 +280,6 @@
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/ethers@6/dist/ethers.umd.min.js"></script>
-    <script src="app.js?v=20261209-vote-eligibility"></script>
+    <script src="app.js?v=20261212-regles-vote"></script>
   </body>
 </html>

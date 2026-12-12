@@ -41,20 +41,27 @@ contract TantiemeToken is ERC20, Ownable {
         votingContract = votingContract_;
     }
 
-    function mint(address account, uint256 amount) external {
-        require(
-            msg.sender == owner() || msg.sender == votingContract,
-            "Seul l'administration peut distribuer"
-        );
+    modifier onlyVotingContract() {
+        require(msg.sender == votingContract, "Reserve au contrat AG");
+        _;
+    }
+
+    function mint(address account, uint256 amount) external onlyVotingContract {
         require(registry.isWhitelisted(account), "Adresse non whitelist");
         require(amount == registry.getTantiemes(account), "Montant != tantiemes");
         _mint(account, amount);
     }
 
+    /// @notice Détruit les jetons d'un copropriétaire retiré de la whitelist.
+    function burn(address account, uint256 amount) external onlyVotingContract {
+        _burn(account, amount);
+    }
+
+    /// @dev Aucun jeton ne peut rejoindre une adresse hors whitelist. De plus, seul
+    /// le contrat de vote déplace les jetons (émission, dépôt, restitution,
+    /// destruction) : deux copropriétaires ne peuvent pas s'en échanger, ce qui
+    /// romprait l'association stricte entre une adresse et ses tantièmes.
     function _update(address from, address to, uint256 amount) internal override {
-        if (to == votingContract && from != address(0)) {
-            require(msg.sender == votingContract, "Depot via vote requis");
-        }
         if (from != address(0)) {
             require(
                 registry.isWhitelisted(from) || from == votingContract,
@@ -67,6 +74,7 @@ contract TantiemeToken is ERC20, Ownable {
                 "Destinataire non autorise"
             );
         }
+        require(msg.sender == votingContract, "Transfert via contrat AG requis");
         super._update(from, to, amount);
     }
 }

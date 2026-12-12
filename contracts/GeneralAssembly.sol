@@ -4,9 +4,19 @@ pragma solidity ^0.8.39;
 import "@openzeppelin/contracts/access/AccessControl.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import "./TantiemeToken.sol";
 import "./WhitelistRegistry.sol";
 
+/**
+ * @title GeneralAssembly
+ * @author Blockchain TP2
+ * @notice Moteur de vote : assemblées, résolutions, dépôt des jetons lors du
+ * vote et restitution automatique à la clôture.
+ * @dev Ce contrat est propriétaire du registre et seul habilité à déplacer les
+ * jetons. Pour un copropriétaire ayant reçu ses jetons, la somme de son solde
+ * et de ses jetons verrouillés est donc toujours égale à ses tantièmes.
+ */
 contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
     bytes32 public constant SYNDIC_ROLE = keccak256("SYNDIC_ROLE");
     bytes32 public constant COPROPRIETAIRE_ROLE = keccak256("COPROPRIETAIRE_ROLE");
@@ -24,12 +34,21 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
 
     struct Resolution {
         string title;
+        // Les champs suivants partagent un seul emplacement de stockage.
+        uint64 totalPour;
+        uint64 totalContre;
+        uint64 totalAbstention;
+        uint8 approbationThreshold;
         ResolutionStatus status;
         ResolutionOutcome outcome;
-        uint256 totalPour;
-        uint256 totalContre;
-        uint256 totalAbstention;
-        uint256 approbationThreshold;
+    }
+
+    /// @dev Un bulletin tient dans un seul emplacement de stockage (29 octets),
+    /// ce qui limite le coût du vote et de la boucle de restitution.
+    struct Ballot {
+        address voter;
+        uint64 amount;
+        Choice choice;
     }
 
     TantiemeToken public immutable token;
@@ -43,9 +62,9 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
     mapping(uint256 => Assembly) private assemblies;
     mapping(bytes32 => bool) private usedAssemblyReferences;
     mapping(uint256 => mapping(uint256 => Resolution)) private resolutions;
-    mapping(uint256 => mapping(uint256 => mapping(address => Choice))) private votes;
-    mapping(uint256 => mapping(uint256 => mapping(address => uint256))) private lockedTokens;
-    mapping(uint256 => mapping(uint256 => address[])) private voters;
+    mapping(uint256 => mapping(uint256 => Ballot[])) private ballots;
+    /// @dev Position du bulletin dans `ballots`, plus un. Zéro : pas encore voté.
+    mapping(uint256 => mapping(uint256 => mapping(address => uint256))) private ballotPositions;
     mapping(address => uint256) public totalLockedTokens;
 
     event AssemblyCreated(uint256 indexed assemblyId, string assemblyReference_, uint64 date);
@@ -72,6 +91,7 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         uint256 amount
     );
     event CoproprietaireRegistered(address indexed account, uint256 tantiemes);
+    event CoproprietaireRemoved(address indexed account);
 
     constructor(
         address owner_,
@@ -192,27 +212,39 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         emit CoproprietaireRegistered(account, tantiemes);
     }
 
+    /// @notice Émet une seule fois les jetons d'un copropriétaire, à hauteur de ses tantièmes.
     function distributeInitialTokens(address account)
         external
         onlyRole(SYNDIC_ROLE)
     {
         require(registry.isWhitelisted(account), "Non inscrit");
-        require(balanceOf(account) == 0, "Jetons deja distribues");
+        // Les jetons déposés pour un vote comptent aussi : sans cela, une seconde
+        // émission serait possible pendant que le solde est à zéro.
+        require(
+            balanceOf(account) + totalLockedTokens[account] == 0,
+            "Jetons deja distribues"
+        );
         uint256 tantiemes = registry.getTantiemes(account);
         token.mint(account, tantiemes);
     }
 
+    /// @notice Retire un copropriétaire (ex. vente du lot) et détruit ses jetons.
+    /// @dev Impossible tant que des jetons sont déposés dans un vote en cours.
     function removeCoproprietaire(address account)
         external
         onlyRole(SYNDIC_ROLE)
     {
         require(registry.isWhitelisted(account), "Non inscrit");
-        require(balanceOf(account) == 0, "Jetons encore detenus");
         require(totalLockedTokens[account] == 0, "Jetons immobilises");
+        uint256 balance = balanceOf(account);
+        if (balance > 0) token.burn(account, balance);
         registry.removeCoproprietaire(account);
         _revokeRole(COPROPRIETAIRE_ROLE, account);
+        emit CoproprietaireRemoved(account);
     }
 
+    /// @param approbationThreshold Pourcentage des voix exprimées requis, de 50
+    /// (majorité simple, une égalité est rejetée) à 100 (unanimité).
     function createResolution(uint256 assemblyId, string calldata title, uint256 approbationThreshold)
         external
         onlyRole(SYNDIC_ROLE)
@@ -221,23 +253,25 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         Assembly storage meeting = assemblies[assemblyId];
         require(meeting.exists, "Assemblee invalide");
         require(bytes(title).length > 0, "Titre requis");
-        require(approbationThreshold > 0 && approbationThreshold <= 100, "Seuil invalide");
+        require(approbationThreshold >= 50 && approbationThreshold <= 100, "Seuil invalide");
 
         uint256 resolutionId = meeting.resolutionCount++;
         resolutions[assemblyId][resolutionId] = Resolution({
             title: title,
-            status: ResolutionStatus.EnCours,
-            outcome: ResolutionOutcome.EnAttente,
             totalPour: 0,
             totalContre: 0,
             totalAbstention: 0,
-            approbationThreshold: approbationThreshold
+            approbationThreshold: uint8(approbationThreshold),
+            status: ResolutionStatus.EnCours,
+            outcome: ResolutionOutcome.EnAttente
         });
 
         emit ResolutionCreated(assemblyId, resolutionId, title);
         return resolutionId;
     }
 
+    /// @notice Dépose `amount` jetons sur la résolution ; ils pèsent sur le choix exprimé.
+    /// @dev Le copropriétaire doit d'abord appeler `approve` sur le jeton.
     function vote(uint256 assemblyId, uint256 resolutionId, Choice choice, uint256 amount)
         external
         onlyRole(COPROPRIETAIRE_ROLE)
@@ -250,24 +284,28 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         require(resolution.status == ResolutionStatus.EnCours, "Resolution cloturee");
         require(registry.isWhitelisted(msg.sender), "Non whitelist");
         require(amount > 0, "Montant requis");
-        require(lockedTokens[assemblyId][resolutionId][msg.sender] == 0, "Vote deja soumis");
+        require(ballotPositions[assemblyId][resolutionId][msg.sender] == 0, "Vote deja soumis");
         require(token.balanceOf(msg.sender) >= amount, "Solde insuffisant");
+
+        uint64 weight = SafeCast.toUint64(amount);
+        Ballot[] storage resolutionBallots = ballots[assemblyId][resolutionId];
+        resolutionBallots.push(Ballot({voter: msg.sender, amount: weight, choice: choice}));
+        ballotPositions[assemblyId][resolutionId][msg.sender] = resolutionBallots.length;
+        totalLockedTokens[msg.sender] += amount;
+
+        if (choice == Choice.Pour) resolution.totalPour += weight;
+        else if (choice == Choice.Contre) resolution.totalContre += weight;
+        else resolution.totalAbstention += weight;
 
         bool success = token.transferFrom(msg.sender, address(this), amount);
         require(success, "Depot echoue");
 
-        lockedTokens[assemblyId][resolutionId][msg.sender] = amount;
-        totalLockedTokens[msg.sender] += amount;
-        votes[assemblyId][resolutionId][msg.sender] = choice;
-        voters[assemblyId][resolutionId].push(msg.sender);
-
-        if (choice == Choice.Pour) resolution.totalPour += amount;
-        else if (choice == Choice.Contre) resolution.totalContre += amount;
-        else resolution.totalAbstention += amount;
-
         emit VoteSubmitted(assemblyId, resolutionId, msg.sender, choice, amount);
     }
 
+    /// @notice Fige le résultat puis rend leurs jetons à tous les votants.
+    /// @dev Le statut et le résultat sont écrits avant tout transfert, en
+    /// complément de `nonReentrant`, pour empêcher une double restitution.
     function closeResolution(uint256 assemblyId, uint256 resolutionId)
         external
         onlyRole(SYNDIC_ROLE)
@@ -279,32 +317,30 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         Resolution storage resolution = resolutions[assemblyId][resolutionId];
         require(resolution.status == ResolutionStatus.EnCours, "Resolution deja cloturee");
 
-        uint256 expressed = resolution.totalPour + resolution.totalContre;
-        resolution.outcome = expressed > 0 &&
-            resolution.totalPour * 100 >= expressed * resolution.approbationThreshold
+        uint256 pour = resolution.totalPour;
+        uint256 contre = resolution.totalContre;
+        resolution.outcome = pour > contre &&
+            pour * 100 >= (pour + contre) * resolution.approbationThreshold
             ? ResolutionOutcome.Approuvee
             : ResolutionOutcome.Rejetee;
         resolution.status = ResolutionStatus.Cloturee;
 
-        address[] storage resolutionVoters = voters[assemblyId][resolutionId];
-        for (uint256 i = 0; i < resolutionVoters.length; i++) {
-            address voter = resolutionVoters[i];
-            uint256 amount = lockedTokens[assemblyId][resolutionId][voter];
-            if (amount > 0) {
-                lockedTokens[assemblyId][resolutionId][voter] = 0;
-                totalLockedTokens[voter] -= amount;
-                bool success = token.transfer(voter, amount);
-                require(success, "Restitution echouee");
-                emit TokensReturned(assemblyId, resolutionId, voter, amount);
-            }
+        Ballot[] storage resolutionBallots = ballots[assemblyId][resolutionId];
+        uint256 ballotCount = resolutionBallots.length;
+        for (uint256 i = 0; i < ballotCount; i++) {
+            Ballot memory ballot = resolutionBallots[i];
+            totalLockedTokens[ballot.voter] -= ballot.amount;
+            bool success = token.transfer(ballot.voter, ballot.amount);
+            require(success, "Restitution echouee");
+            emit TokensReturned(assemblyId, resolutionId, ballot.voter, ballot.amount);
         }
 
         emit ResolutionClosed(
             assemblyId,
             resolutionId,
             resolution.outcome,
-            resolution.totalPour,
-            resolution.totalContre,
+            pour,
+            contre,
             resolution.totalAbstention
         );
     }
@@ -341,6 +377,8 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         );
     }
 
+    /// @notice Choix et poids du vote d'un compte, consultables aussi après la clôture.
+    /// @dev Un montant nul signifie que le compte n'a pas voté.
     function getVote(uint256 assemblyId, uint256 resolutionId, address account)
         external
         view
@@ -349,10 +387,10 @@ contract GeneralAssembly is AccessControl, Ownable, ReentrancyGuard {
         Assembly storage meeting = assemblies[assemblyId];
         require(meeting.exists, "Assemblee invalide");
         require(resolutionId < meeting.resolutionCount, "Resolution invalide");
-        return (
-            votes[assemblyId][resolutionId][account],
-            lockedTokens[assemblyId][resolutionId][account]
-        );
+        uint256 position = ballotPositions[assemblyId][resolutionId][account];
+        if (position == 0) return (Choice.Pour, 0);
+        Ballot memory ballot = ballots[assemblyId][resolutionId][position - 1];
+        return (ballot.choice, ballot.amount);
     }
 
     function hasCoproprietaire(address account) external view returns (bool) {

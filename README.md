@@ -5,13 +5,16 @@ Projet Hardhat complet pour gérer plusieurs assemblées générales d'une même
 ## Architecture
 
 - `WhitelistRegistry.sol` : registre whitelist et tantièmes.
-- `TantiemeToken.sol` : ERC-20 non transférable hors whitelist et hors moteur de vote.
+- `TantiemeToken.sol` : ERC-20 que seul le moteur de vote peut émettre, déplacer ou détruire, uniquement vers des adresses de la whitelist.
 - `GeneralAssembly.sol` : informations de la copropriété, assemblées datées avec références uniques, résolutions par assemblée, votes, restitution des jetons et transfert coordonné du syndic.
 - `frontend/` : interface MetaMask de démonstration.
 
 ## Règles de vote et limites
 
 - Le résultat approuvé est calculé sur les tantièmes « Pour » et « Contre » ; les abstentions sont comptabilisées, mais exclues du dénominateur. Aucun quorum minimal n'est appliqué.
+- Le seuil d'approbation va de 50 % (majorité simple) à 100 % (unanimité). En cas d'égalité, la résolution est rejetée.
+- Chaque copropriétaire reçoit ses jetons une seule fois et ne peut pas les céder à un autre. Retirer un copropriétaire détruit ses jetons ; c'est aussi la démarche à suivre pour corriger des tantièmes, avant de le réinscrire.
+- Les bulletins et les totaux sont regroupés dans des emplacements de stockage uniques pour réduire le gas. Le choix et le poids de chaque vote restent consultables après la clôture.
 - Les jetons ne peuvent être déposés dans le contrat de vote que par `vote()`, ce qui évite les dépôts directs non associés à un scrutin.
 - La clôture restitue les jetons en parcourant les copropriétaires ayant voté. Cette approche est adaptée à une démonstration de taille limitée ; un grand nombre de votants peut rendre la transaction coûteuse ou impossible à inclure dans un bloc.
 - Le transfert de propriété du contrat principal met à jour simultanément le propriétaire et les rôles d'administration et de syndic.

@@ -33,6 +33,8 @@ const assemblyAbi = [
   "function createAssembly(string,uint64) returns (uint256)",
   "function createResolution(uint256,string,uint256) returns (uint256)",
   "function registerCoproprietaire(address,uint256)",
+  "function removeCoproprietaire(address)",
+  "function totalLockedTokens(address) view returns (uint256)",
   "function hasCoproprietaire(address) view returns (bool)",
   "function distributeInitialTokens(address)",
   "function vote(uint256,uint256,uint8,uint256)",
@@ -293,9 +295,10 @@ async function loadResolutions() {
   }
 
   const account = await signer.getAddress();
-  const [hasCoproprietaireRole, availableBalance, syndicRole] = await Promise.all([
+  const [hasCoproprietaireRole, availableBalance, lockedBalance, syndicRole] = await Promise.all([
     assembly.hasCoproprietaire(account),
     token.balanceOf(account),
+    assembly.totalLockedTokens(account),
     assembly.SYNDIC_ROLE(),
   ]);
   const canVote = hasCoproprietaireRole && availableBalance > 0n;
@@ -355,45 +358,56 @@ async function loadResolutions() {
 
     element.append(header, outcome, votes, threshold);
 
-    if (isOpen && (canVote || canClose)) {
-      const choices = document.createElement("div");
-      choices.className = "choices";
+    const choices = document.createElement("div");
+    choices.className = "choices";
+    let note = "";
 
-      if (canVote) {
-        const [, votedAmount] = await assembly.getVote(
-          selectedAssemblyId,
-          id,
-          account,
-        );
-        if (votedAmount === 0n) {
-          for (const [choice, label] of [[0, "Pour"], [1, "Contre"], [2, "Abstention"]]) {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "choice-button";
-            button.dataset.choice = choice.toString();
-            button.dataset.id = id.toString();
-            button.textContent = label;
-            choices.appendChild(button);
-          }
+    if (!isOpen) {
+      note = "Vote terminé : les jetons ont été restitués.";
+    } else if (hasCoproprietaireRole) {
+      const [votedChoice, votedAmount] = await assembly.getVote(
+        selectedAssemblyId,
+        id,
+        account,
+      );
+      if (votedAmount > 0n) {
+        const choiceLabel = ["Pour", "Contre", "Abstention"][Number(votedChoice)];
+        note = `Votre vote est enregistré : ${choiceLabel} (${votedAmount} tantièmes). Vos jetons seront restitués à la clôture.`;
+      } else if (canVote) {
+        for (const [choice, label] of [[0, "Pour"], [1, "Contre"], [2, "Abstention"]]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "choice-button";
+          button.dataset.choice = choice.toString();
+          button.dataset.id = id.toString();
+          button.textContent = label;
+          choices.appendChild(button);
         }
+      } else if (lockedBalance > 0n) {
+        note = "Vos jetons sont déposés sur une autre résolution en cours. Vous pourrez voter ici après sa clôture.";
+      } else {
+        note = "Le syndic ne vous a pas encore distribué vos jetons de vote.";
       }
-
-      if (canClose) {
-        const closeButton = document.createElement("button");
-        closeButton.type = "button";
-        closeButton.className = "choice-button choice-button-close";
-        closeButton.dataset.close = id.toString();
-        closeButton.textContent = "Clôturer";
-        choices.appendChild(closeButton);
-      }
-
-      if (choices.childElementCount > 0) element.appendChild(choices);
-    } else {
-      const closedNote = document.createElement("p");
-      closedNote.className = "resolution-closed-note";
-      closedNote.textContent = "Vote terminé : les jetons ont été restitués.";
-      element.appendChild(closedNote);
+    } else if (!canClose) {
+      note = "Seuls les copropriétaires inscrits peuvent voter.";
     }
+
+    if (isOpen && canClose) {
+      const closeButton = document.createElement("button");
+      closeButton.type = "button";
+      closeButton.className = "choice-button choice-button-close";
+      closeButton.dataset.close = id.toString();
+      closeButton.textContent = "Clôturer";
+      choices.appendChild(closeButton);
+    }
+
+    if (note) {
+      const noteElement = document.createElement("p");
+      noteElement.className = "resolution-closed-note";
+      noteElement.textContent = note;
+      element.appendChild(noteElement);
+    }
+    if (choices.childElementCount > 0) element.appendChild(choices);
 
     container.appendChild(element);
   }
@@ -474,6 +488,8 @@ document.querySelector("#register").addEventListener("click", async () => {
       document.querySelector("#owner-address").value,
       document.querySelector("#owner-tantiemes").value
     )).wait();
+    await connect();
+    alert("Copropriétaire inscrit. Vous pouvez maintenant distribuer ses jetons.");
   } catch (error) {
     alert(error.shortMessage || error.message);
   }
@@ -484,6 +500,23 @@ document.querySelector("#distribute").addEventListener("click", async () => {
     await (await assembly.distributeInitialTokens(
       document.querySelector("#owner-address").value
     )).wait();
+    await connect();
+    alert("Jetons distribués.");
+  } catch (error) {
+    alert(error.shortMessage || error.message);
+  }
+});
+
+document.querySelector("#remove").addEventListener("click", async () => {
+  try {
+    const account = document.querySelector("#owner-address").value.trim();
+    if (!ethers.isAddress(account)) {
+      throw new Error("Saisissez une adresse Ethereum valide.");
+    }
+    if (!confirm(`Retirer ${account} de la liste blanche et détruire ses jetons ?`)) return;
+    await (await assembly.removeCoproprietaire(account)).wait();
+    await connect();
+    alert("Copropriétaire retiré de la liste blanche.");
   } catch (error) {
     alert(error.shortMessage || error.message);
   }

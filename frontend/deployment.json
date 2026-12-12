@@ -1,6 +1,6 @@
 {
   "chainId": 11155111,
-  "whitelistRegistry": "0xa9db76a36c0151b2697c8657e8ad23dbcf10a00f",
-  "tantiemeToken": "0x52a96f813fe90a20f7f368d5d1890d83788cd0ac",
-  "generalAssembly": "0x64e937fb8d2c1c075b07a755295d71713ba785fa"
+  "whitelistRegistry": "0x15027c810ef33d1c9aa4c03637a99f1da26049ec",
+  "tantiemeToken": "0xef2cfbe94867cd9051641516ab848158afd39c3f",
+  "generalAssembly": "0x325c21a46ebdd3c8a49a9ebaae16ba7be98b95cb"
 }

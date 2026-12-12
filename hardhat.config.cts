@@ -7,6 +7,9 @@ const sepoliaPrivateKey = process.env.SEPOLIA_PRIVATE_KEY;
 const config: HardhatUserConfig = {
   solidity: {
     version: "0.8.39",
+    settings: {
+      optimizer: { enabled: true, runs: 200 },
+    },
   },
   networks: {
     hardhat: {
