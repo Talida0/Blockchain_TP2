@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
 import hre from "hardhat";
+import { toFunctionSelector } from "viem";
 
 const { viem } = hre;
 
@@ -388,5 +389,57 @@ describe("GeneralAssembly", function () {
       assembly.write.closeResolution([0n, 0n], { account: owner1.account }),
       /AccessControlUnauthorizedAccount/,
     );
+  });
+
+  it("blocks reentrancy while tokens are being returned", async function () {
+    const [syndic, owner1] = await viem.getWalletClients();
+    const registry = await viem.deployContract("WhitelistRegistry", [syndic.account.address]);
+    const evilToken = await viem.deployContract("ReentrantToken");
+    const assembly = await viem.deployContract("GeneralAssembly", [
+      syndic.account.address,
+      evilToken.address,
+      registry.address,
+      "RCS-COP-123",
+      "12 rue des Lilas, 75000 Paris",
+      "AG-2026-01-01",
+      1n,
+    ]);
+    await registry.write.transferOwnership([assembly.address]);
+    await assembly.write.registerCoproprietaire([owner1.account.address, 100n]);
+    await assembly.write.distributeInitialTokens([owner1.account.address]);
+    await assembly.write.createResolution([0n, "Résolution clôturée", 50n]);
+    await assembly.write.createResolution([0n, "Résolution attaquée", 50n]);
+    await evilToken.write.approve([assembly.address, 100n], { account: owner1.account });
+    await assembly.write.vote([0n, 0n, 0, 100n], { account: owner1.account });
+
+    // Pire cas : le jeton malveillant a le rôle syndic et vise une autre résolution
+    // encore ouverte. Seul nonReentrant peut alors arrêter l'appel.
+    await assembly.write.grantRole([await assembly.read.SYNDIC_ROLE(), evilToken.address]);
+    await evilToken.write.arm([assembly.address, 1n]);
+    await assembly.write.closeResolution([0n, 0n]);
+
+    assert.equal(await evilToken.read.attempts(), 1n);
+    assert.equal(await evilToken.read.attackSucceeded(), false);
+    assert.equal(
+      await evilToken.read.lastError(),
+      toFunctionSelector("ReentrancyGuardReentrantCall()"),
+    );
+    const attacked = (await assembly.read.getResolution([0n, 1n])) as readonly unknown[];
+    assert.equal(attacked[1], 0);
+    assert.equal(await evilToken.read.balanceOf([owner1.account.address]), 100n);
+  });
+
+  it("does not let an account vote with someone else's tokens", async function () {
+    const { assembly, token, owner1, owner2 } = await deployWithOwners(600n, 400n);
+    await assembly.write.createResolution([0n, "Résolution", 50n]);
+    await token.write.approve([owner2.account.address, 600n], { account: owner1.account });
+
+    await assert.rejects(
+      assembly.write.vote([0n, 0n, 0, 1000n], { account: owner2.account }),
+      /Solde insuffisant/,
+    );
+    await assembly.write.vote([0n, 0n, 1, 400n], { account: owner2.account });
+    assert.equal(await token.read.balanceOf([owner1.account.address]), 600n);
+    await assembly.write.vote([0n, 0n, 0, 600n], { account: owner1.account });
   });
 });
