@@ -5,7 +5,7 @@ Projet Hardhat complet pour gérer plusieurs assemblées générales d'une même
 ## Architecture
 
 - `WhitelistRegistry.sol` : registre whitelist et tantièmes.
-- `TantiemeToken.sol` : ERC-20 que seul le moteur de vote peut émettre, déplacer ou détruire, uniquement vers des adresses de la whitelist.
+- `TantiemeToken.sol` : ERC-20 que seul le moteur de vote peut émettre, déplacer ou détruire, uniquement vers des adresses de la whitelist. Le jeton n'a pas de décimales : 1 TANT = 1 tantième.
 - `GeneralAssembly.sol` : informations de la copropriété, assemblées datées avec références uniques, résolutions par assemblée, votes, restitution des jetons et transfert coordonné du syndic.
 - `frontend/` : interface MetaMask de démonstration.
 

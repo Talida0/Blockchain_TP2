@@ -35,6 +35,13 @@ contract TantiemeToken is ERC20, Ownable {
         registry = registry_;
     }
 
+    /// @notice Un jeton est indivisible : 1 TANT = 1 tantième.
+    /// @dev ERC20 utilise 18 décimales par défaut ; sans cette redéfinition, un
+    /// portefeuille afficherait 600 tantièmes comme 0,0000000000000006 TANT.
+    function decimals() public pure override returns (uint8) {
+        return 0;
+    }
+
     function setVotingContract(address votingContract_) external onlyOwner {
         require(votingContract_ != address(0), "Contrat invalide");
         require(votingContract == address(0), "Deja configure");

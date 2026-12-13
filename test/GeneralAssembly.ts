@@ -261,6 +261,16 @@ describe("GeneralAssembly", function () {
     assert.equal(await token.read.totalSupply(), 1000n);
   });
 
+  it("uses indivisible tokens so that one token equals one tantieme", async function () {
+    const { token, registry, owner1 } = await deployWithOwners(600n, 400n);
+    const account = owner1.account.address;
+    assert.equal(await token.read.decimals(), 0);
+    assert.equal(
+      await token.read.balanceOf([account]),
+      await registry.read.getTantiemes([account]),
+    );
+  });
+
   it("blocks transfers between coproprietaires", async function () {
     const { token, owner1, owner2 } = await deployWithOwners();
     await assert.rejects(
