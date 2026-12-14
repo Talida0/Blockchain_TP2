@@ -27,6 +27,9 @@ async function main() {
     Math.floor(Date.UTC(year, today.getMonth(), today.getDate()) / 1000),
   );
 
+  // Point de départ de la lecture des événements par l'interface.
+  const deploymentBlock = Number(await publicClient.getBlockNumber());
+
   const registry = await viem.deployContract("WhitelistRegistry", [deployer.account.address], {
     confirmations,
   });
@@ -57,6 +60,7 @@ async function main() {
     JSON.stringify(
       {
         chainId,
+        deploymentBlock,
         whitelistRegistry: registry.address,
         tantiemeToken: token.address,
         generalAssembly: assembly.address,

@@ -1,5 +1,6 @@
 {
   "chainId": 11155111,
+  "deploymentBlock": 12328483,
   "whitelistRegistry": "0x3af36b491bc50f103ee761ef9739c030e30a8ffe",
   "tantiemeToken": "0x62fd3b86cb6426873e44fb590aa14c7cc1e054cd",
   "generalAssembly": "0x0dc3b63f1c5a45dbb2d542ba7f5e1451b11639ba"

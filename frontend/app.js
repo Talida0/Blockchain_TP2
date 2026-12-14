@@ -3,6 +3,9 @@ let deploymentConfig = null;
 let selectedAssemblyId = "";
 let assemblyRecords = [];
 let connectionPromise = null;
+// Adresses inscrites pendant cette session, au cas où le RPC des événements
+// aurait un bloc de retard sur celui de MetaMask.
+const recentlyRegistered = new Set();
 const supportedNetworks = {
   31337: {
     chainId: "0x7a69",
@@ -13,6 +16,9 @@ const supportedNetworks = {
     chainId: "0xaa36a7",
     chainName: "Sepolia",
     rpcUrl: "https://ethereum-sepolia-rpc.publicnode.com",
+    // La plupart des RPC publics limitent la lecture des anciens événements ;
+    // celui-ci accepte toute la plage depuis le déploiement.
+    logsRpcUrl: "https://sepolia.gateway.tenderly.co",
   },
 };
 const assemblyAbi = [
@@ -38,9 +44,11 @@ const assemblyAbi = [
   "function hasCoproprietaire(address) view returns (bool)",
   "function distributeInitialTokens(address)",
   "function vote(uint256,uint256,uint8,uint256)",
-  "function token() view returns (address)"
+  "function token() view returns (address)",
+  "function registry() view returns (address)",
+  "event CoproprietaireRegistered(address indexed account, uint256 tantiemes)"
 ];
-let signer, assembly, token;
+let signer, assembly, token, registry;
 
 function connect() {
   if (connectionPromise) return connectionPromise;
@@ -107,11 +115,15 @@ async function connectWallet() {
     "function balanceOf(address) view returns (uint256)",
     "function approve(address,uint256) returns (bool)"
   ], signer);
+  registry = new ethers.Contract(await assembly.registry(), [
+    "function getCoproprietaire(address) view returns (bool,uint256)"
+  ], signer);
   const account = await signer.getAddress();
   document.querySelector("#account").textContent = account;
   document.querySelector("#balance").textContent = (await token.balanceOf(account)).toString();
   await loadProperty();
   await loadAssemblies();
+  await loadCoproprietaires();
 }
 
 function connectionErrorMessage(error) {
@@ -160,6 +172,108 @@ async function loadProperty() {
     !hasAdminAccess ||
     accountIsOwner ||
     (ownerHasAdminRole && ownerHasSyndicRole);
+}
+
+async function fetchRegistrationEvents() {
+  const fromBlock = Number(deploymentConfig.deploymentBlock ?? 0);
+  const chainId = Number(deploymentConfig.chainId ?? 31337);
+  const { logsRpcUrl } = supportedNetworks[chainId];
+  const filter = assembly.filters.CoproprietaireRegistered();
+
+  if (logsRpcUrl) {
+    try {
+      const request = new ethers.FetchRequest(logsRpcUrl);
+      request.timeout = 15000;
+      const provider = new ethers.JsonRpcProvider(request, chainId, { staticNetwork: true });
+      return await assembly.connect(provider).queryFilter(filter, fromBlock);
+    } catch (error) {
+      console.warn("RPC des événements indisponible, essai avec MetaMask.", error);
+    }
+  }
+  return assembly.queryFilter(filter, fromBlock);
+}
+
+/// Un mapping Solidity ne se parcourt pas : les événements donnent les adresses
+/// inscrites un jour, puis le registre indique lesquelles le sont encore.
+async function loadCoproprietaires() {
+  const container = document.querySelector("#owner-list");
+  const summary = document.querySelector("#owner-count");
+  try {
+    const events = await fetchRegistrationEvents();
+    const addresses = new Set([
+      ...events.map((event) => event.args.account),
+      ...recentlyRegistered,
+    ]);
+    const records = await Promise.all([...addresses].map(async (address) => {
+      const [[registered, tantiemes], balance, locked] = await Promise.all([
+        registry.getCoproprietaire(address),
+        token.balanceOf(address),
+        assembly.totalLockedTokens(address),
+      ]);
+      return { address, registered, tantiemes, balance, locked };
+    }));
+    const owners = records
+      .filter((record) => record.registered)
+      .sort((a, b) => (a.tantiemes < b.tantiemes ? 1 : a.tantiemes > b.tantiemes ? -1 : 0));
+    renderCoproprietaires(owners, await signer.getAddress());
+  } catch (error) {
+    console.error(error);
+    summary.textContent = "Liste indisponible";
+    container.replaceChildren(createEmptyState(
+      "Impossible de lire la liste",
+      "Le réseau n’a pas répondu. Reconnectez votre portefeuille pour réessayer."
+    ));
+  }
+}
+
+function renderCoproprietaires(owners, account) {
+  const container = document.querySelector("#owner-list");
+  const total = owners.reduce((sum, owner) => sum + owner.tantiemes, 0n);
+  const plural = owners.length > 1 ? "s" : "";
+  document.querySelector("#owner-count").textContent =
+    `${owners.length} copropriétaire${plural} · ${total} tantièmes`;
+
+  if (owners.length === 0) {
+    container.replaceChildren(createEmptyState(
+      "Aucun copropriétaire inscrit",
+      "Le syndic peut les inscrire depuis son espace."
+    ));
+    return;
+  }
+
+  const table = document.createElement("table");
+  table.className = "owner-table";
+  const headerRow = table.createTHead().insertRow();
+  for (const label of ["Adresse", "Tantièmes", "Part", "Jetons"]) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = label;
+    headerRow.appendChild(cell);
+  }
+
+  const body = table.createTBody();
+  for (const owner of owners) {
+    const row = body.insertRow();
+    const addressCell = row.insertCell();
+    addressCell.className = "owner-table-address";
+    addressCell.textContent = owner.address;
+    if (owner.address === account) {
+      const badge = document.createElement("span");
+      badge.className = "owner-badge";
+      badge.textContent = "Vous";
+      addressCell.appendChild(badge);
+    }
+    row.insertCell().textContent = owner.tantiemes.toString();
+    const share = Number(owner.tantiemes * 10000n / total) / 100;
+    row.insertCell().textContent = `${share.toLocaleString("fr-FR")} %`;
+    row.insertCell().textContent =
+      owner.locked > 0n
+        ? `${owner.locked} déposés dans un vote`
+        : owner.balance > 0n
+          ? "Distribués"
+          : "Non distribués";
+  }
+  container.replaceChildren(table);
 }
 
 function formatAssemblyDate(timestamp) {
@@ -484,10 +598,15 @@ document.querySelector("#resolution-list").addEventListener("click", async (even
 
 document.querySelector("#register").addEventListener("click", async () => {
   try {
+    const account = document.querySelector("#owner-address").value.trim();
+    if (!ethers.isAddress(account)) {
+      throw new Error("Saisissez une adresse Ethereum valide.");
+    }
     await (await assembly.registerCoproprietaire(
-      document.querySelector("#owner-address").value,
+      account,
       document.querySelector("#owner-tantiemes").value
     )).wait();
+    recentlyRegistered.add(ethers.getAddress(account));
     await connect();
     alert("Copropriétaire inscrit. Vous pouvez maintenant distribuer ses jetons.");
   } catch (error) {

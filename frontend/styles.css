@@ -404,6 +404,7 @@ input:focus-visible {
 }
 
 .property-section,
+.owners-section,
 .resolutions-section {
   margin-bottom: 68px;
 }
@@ -569,6 +570,60 @@ input:focus-visible {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.5;
+}
+
+.owner-list {
+  overflow-x: auto;
+}
+
+.owner-table {
+  width: 100%;
+  border: 1px solid #e6eae4;
+  border-radius: 13px;
+  border-spacing: 0;
+  background: var(--paper);
+  font-size: 12px;
+}
+
+.owner-table th,
+.owner-table td {
+  padding: 13px 18px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.owner-table th {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.owner-table td {
+  border-top: 1px solid #edf0eb;
+  color: var(--ink);
+}
+
+.owner-table th:nth-child(2),
+.owner-table th:nth-child(3),
+.owner-table td:nth-child(2),
+.owner-table td:nth-child(3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.owner-table-address {
+  font-family: monospace;
+}
+
+.owner-badge {
+  margin-left: 9px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--mint);
+  color: var(--green);
+  font-family: "DM Sans", Arial, sans-serif;
+  font-size: 9px;
+  font-weight: 700;
 }
 
 .resolution-list {
@@ -1075,6 +1130,7 @@ input:focus-visible {
   }
 
   .property-section,
+  .owners-section,
   .resolutions-section {
     margin-bottom: 50px;
   }

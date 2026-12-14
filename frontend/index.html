@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=20261214-liste-coproprietaires" />
   </head>
   <body>
     <header class="site-header">
@@ -25,6 +25,7 @@
         </a>
         <div class="nav-links">
           <a href="#property">Mon immeuble</a>
+          <a href="#owners">Copropriétaires</a>
           <a href="#resolutions">Résolutions</a>
           <a href="#syndic">Espace syndic</a>
         </div>
@@ -101,6 +102,23 @@
               <strong id="reference">—</strong>
             </div>
           </article>
+        </div>
+      </section>
+
+      <section id="owners" class="owners-section" aria-labelledby="owners-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow eyebrow-dark">REGISTRE</p>
+            <h2 id="owners-title">Copropriétaires</h2>
+          </div>
+          <span id="owner-count" class="section-caption">Connectez votre portefeuille</span>
+        </div>
+        <div id="owner-list" class="owner-list" aria-live="polite">
+          <div class="empty-state">
+            <span class="empty-state-icon" aria-hidden="true">AG</span>
+            <strong>Connectez votre portefeuille</strong>
+            <p>La liste des copropriétaires inscrits apparaîtra ici.</p>
+          </div>
         </div>
       </section>
 
@@ -280,6 +298,6 @@
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/ethers@6/dist/ethers.umd.min.js"></script>
-    <script src="app.js?v=20261212-regles-vote"></script>
+    <script src="app.js?v=20261214-liste-coproprietaires"></script>
   </body>
 </html>
