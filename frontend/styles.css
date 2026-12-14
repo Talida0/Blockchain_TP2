@@ -799,6 +799,55 @@ input:focus-visible {
   font-size: 11px;
 }
 
+.resolution-list {
+  align-items: start;
+}
+
+.vote-details {
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid #edf0eb;
+  font-size: 11px;
+}
+
+.vote-details summary {
+  color: var(--green);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.vote-details-content {
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+.vote-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.vote-table th,
+.vote-table td {
+  padding: 8px 0;
+  text-align: left;
+}
+
+.vote-table th {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.vote-table td {
+  border-top: 1px solid #edf0eb;
+  color: var(--ink);
+}
+
+.vote-table th:last-child,
+.vote-table td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .syndic-section {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);

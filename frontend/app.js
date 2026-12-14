@@ -193,18 +193,22 @@ async function fetchRegistrationEvents() {
   return assembly.queryFilter(filter, fromBlock);
 }
 
-/// Un mapping Solidity ne se parcourt pas : les événements donnent les adresses
-/// inscrites un jour, puis le registre indique lesquelles le sont encore.
+/// Un mapping Solidity ne se parcourt pas : les événements donnent toutes les
+/// adresses inscrites un jour, y compris celles retirées depuis.
+async function fetchKnownAddresses() {
+  const events = await fetchRegistrationEvents();
+  return [...new Set([
+    ...events.map((event) => event.args.account),
+    ...recentlyRegistered,
+  ])];
+}
+
 async function loadCoproprietaires() {
   const container = document.querySelector("#owner-list");
   const summary = document.querySelector("#owner-count");
   try {
-    const events = await fetchRegistrationEvents();
-    const addresses = new Set([
-      ...events.map((event) => event.args.account),
-      ...recentlyRegistered,
-    ]);
-    const records = await Promise.all([...addresses].map(async (address) => {
+    const addresses = await fetchKnownAddresses();
+    const records = await Promise.all(addresses.map(async (address) => {
       const [[registered, tantiemes], balance, locked] = await Promise.all([
         registry.getCoproprietaire(address),
         token.balanceOf(address),
@@ -387,6 +391,70 @@ function renderAssemblyHistory() {
   }
 }
 
+function createVoteDetails(assemblyId, resolutionId) {
+  const details = document.createElement("details");
+  details.className = "vote-details";
+  const summary = document.createElement("summary");
+  summary.textContent = "Voir qui a voté quoi";
+  const content = document.createElement("div");
+  content.className = "vote-details-content";
+  details.append(summary, content);
+
+  // Les votes ne sont lus qu'à l'ouverture, pour limiter les appels au réseau.
+  let loaded = false;
+  details.addEventListener("toggle", async () => {
+    if (!details.open || loaded) return;
+    loaded = true;
+    content.textContent = "Chargement des votes…";
+    try {
+      const account = await signer.getAddress();
+      const addresses = await fetchKnownAddresses();
+      const votes = await Promise.all(addresses.map(async (address) => {
+        const [choice, amount] = await assembly.getVote(assemblyId, resolutionId, address);
+        return { address, choice: Number(choice), amount };
+      }));
+      const ballots = votes
+        .filter((vote) => vote.amount > 0n)
+        .sort((a, b) => a.choice - b.choice || Number(b.amount - a.amount));
+      content.replaceChildren(createVoteTable(ballots, account));
+    } catch (error) {
+      console.error(error);
+      loaded = false;
+      content.textContent = "Impossible de lire les votes. Refermez puis rouvrez pour réessayer.";
+    }
+  });
+  return details;
+}
+
+function createVoteTable(ballots, account) {
+  const table = document.createElement("table");
+  table.className = "vote-table";
+  const headerRow = table.createTHead().insertRow();
+  for (const label of ["Copropriétaire", "Vote", "Tantièmes"]) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = label;
+    headerRow.appendChild(cell);
+  }
+  const body = table.createTBody();
+  for (const ballot of ballots) {
+    const row = body.insertRow();
+    const addressCell = row.insertCell();
+    addressCell.className = "owner-table-address";
+    addressCell.title = ballot.address;
+    addressCell.textContent = `${ballot.address.slice(0, 6)}…${ballot.address.slice(-4)}`;
+    if (ballot.address === account) {
+      const badge = document.createElement("span");
+      badge.className = "owner-badge";
+      badge.textContent = "Vous";
+      addressCell.appendChild(badge);
+    }
+    row.insertCell().textContent = ["Pour", "Contre", "Abstention"][ballot.choice];
+    row.insertCell().textContent = ballot.amount.toString();
+  }
+  return table;
+}
+
 async function loadResolutions() {
   const container = document.querySelector("#resolution-list");
   container.replaceChildren();
@@ -522,6 +590,9 @@ async function loadResolutions() {
       element.appendChild(noteElement);
     }
     if (choices.childElementCount > 0) element.appendChild(choices);
+    if (resolution[3] + resolution[4] + resolution[5] > 0n) {
+      element.appendChild(createVoteDetails(selectedAssemblyId, id));
+    }
 
     container.appendChild(element);
   }
